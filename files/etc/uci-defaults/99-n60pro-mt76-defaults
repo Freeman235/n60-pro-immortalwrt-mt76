@@ -1,0 +1,40 @@
+#!/bin/sh
+# Non-secret defaults for Netcore N60 Pro (open-source mt76 + PPE + WED + FullCone)
+# Secrets (PPPoE, Wi-Fi key, DDNS tokens, Passwall nodes, root shadow) are restored locally.
+
+uci -q batch <<'EOF'
+set network.lan.ipaddr='192.168.5.1'
+set network.globals.packet_steering='1'
+
+set system.@system[0].timezone='CST-8'
+set system.@system[0].zonename='Asia/Shanghai'
+set system.@system[0].zram_comp_algo='lzo'
+del system.ntp.server
+add_list system.ntp.server='ntp.tencent.com'
+add_list system.ntp.server='ntp1.aliyun.com'
+add_list system.ntp.server='ntp.ntsc.ac.cn'
+add_list system.ntp.server='cn.ntp.org.cn'
+
+set firewall.@defaults[0].flow_offloading='1'
+set firewall.@defaults[0].flow_offloading_hw='1'
+set firewall.@defaults[0].fullcone='1'
+set firewall.@defaults[0].fullcone6='0'
+
+set luci.main.lang='zh_cn'
+
+set eqos.config.enabled='0'
+set vlmcsd.config.enabled='0'
+set wrtbwmon.general.enabled='1'
+set ttyd.@ttyd[0].interface='@lan'
+EOF
+
+uci commit network
+uci commit system
+uci commit firewall
+uci commit luci
+uci commit eqos
+uci commit vlmcsd
+uci commit wrtbwmon
+uci commit ttyd
+
+exit 0

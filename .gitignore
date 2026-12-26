@@ -1,0 +1,6 @@
+# Local build outputs / secrets (never commit)
+*.bin
+*.itb
+*.tar.gz
+backup/
+路由器账号.txt
