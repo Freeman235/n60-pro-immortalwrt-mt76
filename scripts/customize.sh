@@ -124,6 +124,12 @@ echo "=== 3. Add Passwall feeds ==="
 
 ./scripts/feeds update -a
 
+echo "=== 3b. Upgrade Go toolchain feed to 1.27 (required by geoview/hysteria/xray/sing-box) ==="
+rm -rf feeds/packages/lang/golang
+git clone --depth=1 -b 27.x https://github.com/sbwml/packages_lang_golang feeds/packages/lang/golang
+grep -E '^(GO_VERSION_MAJOR_MINOR|GO_VERSION_PATCH):=' feeds/packages/lang/golang/golang/Makefile
+./scripts/feeds update -i
+
 echo "=== 4. Remove duplicate older proxy packages from feeds/packages so passwall_packages wins ==="
 for pkg in chinadns-ng dns2socks geoview hysteria ipt2socks microsocks naiveproxy shadow-tls shadowsocks-rust shadowsocksr-libev simple-obfs sing-box tcping v2ray-geodata v2ray-plugin xray-core xray-plugin; do
   rm -rf "feeds/packages/net/$pkg" "feeds/packages/utils/$pkg"
