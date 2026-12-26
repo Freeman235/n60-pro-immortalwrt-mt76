@@ -156,4 +156,20 @@ rm -rf files
 cp -r "$REPO_DIR/files" ./files
 chmod 0755 files/etc/uci-defaults/99-n60pro-mt76-defaults
 
+echo "=== 8. Embed official prebuilt shadowsocks-rust static musl binaries (avoids LLVM/Rust compile) ==="
+SS_RUST_VER="$(curl -fsSL https://api.github.com/repos/shadowsocks/shadowsocks-rust/releases/latest | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
+SS_TAR="shadowsocks-${SS_RUST_VER}.aarch64-unknown-linux-musl.tar.xz"
+SS_BASE="https://github.com/shadowsocks/shadowsocks-rust/releases/download/${SS_RUST_VER}"
+mkdir -p /tmp/ss-rust files/usr/bin
+curl -fsSL -o "/tmp/ss-rust/${SS_TAR}" "${SS_BASE}/${SS_TAR}"
+curl -fsSL -o "/tmp/ss-rust/${SS_TAR}.sha256" "${SS_BASE}/${SS_TAR}.sha256"
+EXPECTED_SHA="$(awk '{print $1}' "/tmp/ss-rust/${SS_TAR}.sha256" | head -n 1)"
+echo "${EXPECTED_SHA}  /tmp/ss-rust/${SS_TAR}" | sha256sum -c -
+tar -xJf "/tmp/ss-rust/${SS_TAR}" -C /tmp/ss-rust sslocal ssserver
+cp /tmp/ss-rust/sslocal /tmp/ss-rust/ssserver files/usr/bin/
+chmod 0755 files/usr/bin/sslocal files/usr/bin/ssserver
+rm -rf /tmp/ss-rust
+ls -lh files/usr/bin/sslocal files/usr/bin/ssserver
+file files/usr/bin/sslocal files/usr/bin/ssserver
+
 echo "=== Customize done ==="

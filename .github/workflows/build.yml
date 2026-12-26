@@ -58,7 +58,11 @@ jobs:
           cd "$GITHUB_WORKSPACE/openwrt"
           cp "$GITHUB_WORKSPACE/.config" .config
           make defconfig
-          grep -E '^(CONFIG_TARGET_mediatek_filogic_DEVICE_netcore_n60-pro|CONFIG_PACKAGE_kmod-mt7915e|CONFIG_PACKAGE_kmod-mt_wifi|CONFIG_PACKAGE_luci-app-passwall|CONFIG_PACKAGE_hysteria|CONFIG_PACKAGE_xray-core|CONFIG_PACKAGE_geoview|CONFIG_PACKAGE_luci-app-maofan|CONFIG_PACKAGE_luci-theme-maofan|CONFIG_PACKAGE_maofan-data|CONFIG_PACKAGE_maofan-stun|CONFIG_PACKAGE_luci-app-wrtbwmon|CONFIG_PACKAGE_luci-app-vlmcsd|CONFIG_PACKAGE_luci-app-ddns|CONFIG_PACKAGE_kmod-nft-fullcone|CONFIG_PACKAGE_kmod-nft-offload|CONFIG_PACKAGE_kmod-tcp-bbr)=' .config || true
+          grep -E '^(CONFIG_TARGET_mediatek_filogic_DEVICE_netcore_n60-pro|CONFIG_PACKAGE_kmod-mt7915e|CONFIG_PACKAGE_kmod-mt_wifi|CONFIG_PACKAGE_rust|CONFIG_PACKAGE_shadowsocks-rust|CONFIG_PACKAGE_luci-app-passwall|CONFIG_PACKAGE_hysteria|CONFIG_PACKAGE_xray-core|CONFIG_PACKAGE_geoview|CONFIG_PACKAGE_luci-app-maofan|CONFIG_PACKAGE_luci-theme-maofan|CONFIG_PACKAGE_maofan-data|CONFIG_PACKAGE_maofan-stun|CONFIG_PACKAGE_luci-app-wrtbwmon|CONFIG_PACKAGE_luci-app-vlmcsd|CONFIG_PACKAGE_luci-app-ddns|CONFIG_PACKAGE_kmod-nft-fullcone|CONFIG_PACKAGE_kmod-nft-offload|CONFIG_PACKAGE_kmod-tcp-bbr)=' .config || true
+          if grep -qE '^CONFIG_PACKAGE_(rust|shadowsocks-rust)' .config; then
+            echo "ERROR: rust/shadowsocks-rust unexpectedly enabled in .config!"
+            exit 1
+          fi
 
       - name: Download packages
         run: |
@@ -70,17 +74,31 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE/openwrt"
           echo "Starting build with $(nproc) cores..."
+          touch "$GITHUB_WORKSPACE/build.log"
+          (
+            start=$(date +%s)
+            while true; do
+              sleep 60
+              elapsed=$(( ($(date +%s) - start) / 60 ))
+              last_line=$(tail -n 1 "$GITHUB_WORKSPACE/build.log" 2>/dev/null || true)
+              echo "[heartbeat ${elapsed}m] ${last_line:0:180}"
+            done
+          ) &
+          HB_PID=$!
+          trap "kill $HB_PID 2>/dev/null || true" EXIT
           if ! make -j$(nproc) > "$GITHUB_WORKSPACE/build.log" 2>&1; then
+            kill "$HB_PID" 2>/dev/null || true
             echo "=== Parallel build failed, tail of build.log ==="
             tail -n 120 "$GITHUB_WORKSPACE/build.log"
             echo "=== Retrying single-threaded with V=s ==="
             make -j1 V=s 2>&1 | tail -n 200
             exit 1
           fi
+          kill "$HB_PID" 2>/dev/null || true
           tail -n 50 "$GITHUB_WORKSPACE/build.log"
 
       - name: Upload build log on failure
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: build-log-failed
@@ -102,7 +120,6 @@ jobs:
           for pkg in kmod-mt7915e kmod-mt7986-firmware mt7986-wo-firmware wpad-openssl \
                      kmod-nft-offload kmod-nft-fullcone kmod-tcp-bbr dnsmasq-full \
                      luci-app-passwall chinadns-ng hysteria xray-core geoview sing-box \
-                     shadowsocks-rust-sslocal shadowsocks-rust-ssserver \
                      v2ray-geoip v2ray-geosite luci-app-ddns vlmcsd luci-app-vlmcsd \
                      wrtbwmon luci-app-wrtbwmon luci-app-ttyd \
                      luci-app-maofan luci-theme-maofan maofan-data maofan-stun; do
@@ -113,6 +130,10 @@ jobs:
               exit 1
             fi
           done
+          echo "=== Verifying prebuilt shadowsocks-rust binaries ==="
+          test -x "$GITHUB_WORKSPACE/openwrt/files/usr/bin/sslocal"
+          test -x "$GITHUB_WORKSPACE/openwrt/files/usr/bin/ssserver"
+          ls -lh "$GITHUB_WORKSPACE/openwrt/files/usr/bin/sslocal" "$GITHUB_WORKSPACE/openwrt/files/usr/bin/ssserver"
           if grep -qE '^(kmod-mt_wifi|kmod-warp|kmod-mediatek_hnat) ' "$MANIFEST"; then
             echo "ERROR: closed-source MTK driver unexpectedly present!"
             exit 1
