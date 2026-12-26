@@ -32,14 +32,16 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
             ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
-            bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler fastjar flex gawk gettext \
             git gperf haveged help2man intltool libelf-dev libfuse-dev libglib2.0-dev \
             libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
-            libreadline-dev libssl-dev libtool lrzsz msmtp ninja-build p7zip p7zip-full \
+            libreadline-dev libssl-dev libtool lld llvm lrzsz msmtp ninja-build p7zip p7zip-full \
             patch pkgconf python3 python3-pyelftools python3-setuptools qemu-utils rsync \
             scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget \
             xmlto xxd zlib1g-dev
           sudo apt-get clean
+          clang --version | head -n 1
+          llc --version | head -n 1
 
       - name: Clone ImmortalWrt source
         run: |
@@ -58,9 +60,13 @@ jobs:
           cd "$GITHUB_WORKSPACE/openwrt"
           cp "$GITHUB_WORKSPACE/.config" .config
           make defconfig
-          grep -E '^(CONFIG_TARGET_mediatek_filogic_DEVICE_netcore_n60-pro|CONFIG_PACKAGE_kmod-mt7915e|CONFIG_PACKAGE_kmod-mt_wifi|CONFIG_PACKAGE_rust|CONFIG_PACKAGE_shadowsocks-rust|CONFIG_PACKAGE_luci-app-passwall|CONFIG_PACKAGE_hysteria|CONFIG_PACKAGE_xray-core|CONFIG_PACKAGE_geoview|CONFIG_PACKAGE_luci-app-maofan|CONFIG_PACKAGE_luci-theme-maofan|CONFIG_PACKAGE_maofan-data|CONFIG_PACKAGE_maofan-stun|CONFIG_PACKAGE_luci-app-wrtbwmon|CONFIG_PACKAGE_luci-app-vlmcsd|CONFIG_PACKAGE_luci-app-ddns|CONFIG_PACKAGE_kmod-nft-fullcone|CONFIG_PACKAGE_kmod-nft-offload|CONFIG_PACKAGE_kmod-tcp-bbr)=' .config || true
+          grep -E '^(CONFIG_TARGET_mediatek_filogic_DEVICE_netcore_n60-pro|CONFIG_USE_LLVM_BUILD|CONFIG_USE_LLVM_HOST|CONFIG_BPF_TOOLCHAIN_HOST|CONFIG_PACKAGE_kmod-mt7915e|CONFIG_PACKAGE_kmod-mt_wifi|CONFIG_PACKAGE_rust|CONFIG_PACKAGE_shadowsocks-rust|CONFIG_PACKAGE_libustream-openssl|CONFIG_PACKAGE_luci-app-passwall|CONFIG_PACKAGE_hysteria|CONFIG_PACKAGE_xray-core|CONFIG_PACKAGE_geoview|CONFIG_PACKAGE_luci-app-maofan|CONFIG_PACKAGE_luci-theme-maofan|CONFIG_PACKAGE_maofan-data|CONFIG_PACKAGE_maofan-stun|CONFIG_PACKAGE_luci-app-wrtbwmon|CONFIG_PACKAGE_luci-app-vlmcsd|CONFIG_PACKAGE_luci-app-ddns|CONFIG_PACKAGE_kmod-nft-fullcone|CONFIG_PACKAGE_kmod-nft-offload|CONFIG_PACKAGE_kmod-tcp-bbr)=' .config || true
           if grep -qE '^CONFIG_PACKAGE_(rust|shadowsocks-rust)' .config; then
             echo "ERROR: rust/shadowsocks-rust unexpectedly enabled in .config!"
+            exit 1
+          fi
+          if grep -q '^CONFIG_USE_LLVM_BUILD=y' .config; then
+            echo "ERROR: CONFIG_USE_LLVM_BUILD=y unexpectedly enabled (would spend 75m building llvm-bpf)!"
             exit 1
           fi
 
@@ -112,6 +118,13 @@ jobs:
           IMG=$(find "$OUT" -maxdepth 1 -name '*netcore_n60-pro-squashfs-sysupgrade.bin' | head -n 1)
           if [ -z "$IMG" ]; then
             echo "ERROR: sysupgrade.bin not generated!"
+            exit 1
+          fi
+          IMG_BYTES=$(stat -c%s "$IMG")
+          MAX_BYTES=$((75 * 1024 * 1024))
+          echo "Image size: $((IMG_BYTES / 1024 / 1024)) MiB (${IMG_BYTES} bytes, limit 75 MiB)"
+          if [ "$IMG_BYTES" -gt "$MAX_BYTES" ]; then
+            echo "ERROR: sysupgrade.bin exceeds safe 75 MiB UBI budget!"
             exit 1
           fi
           MANIFEST=$(find "$OUT" -maxdepth 1 -name '*netcore_n60-pro.manifest' | head -n 1)
