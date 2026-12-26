@@ -157,7 +157,11 @@ cp -r "$REPO_DIR/files" ./files
 chmod 0755 files/etc/uci-defaults/99-n60pro-mt76-defaults
 
 echo "=== 8. Embed official prebuilt shadowsocks-rust static musl binaries (avoids LLVM/Rust compile) ==="
-SS_RUST_VER="$(curl -fsSL https://api.github.com/repos/shadowsocks/shadowsocks-rust/releases/latest | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
+SS_RUST_VER="v$(sed -n 's/^PKG_VERSION:=//p' feeds/passwall_packages/shadowsocks-rust/Makefile | head -n 1)"
+if [ "$SS_RUST_VER" = "v" ] || [ -z "$SS_RUST_VER" ]; then
+  SS_RUST_VER="v1.25.0"
+fi
+echo "Using shadowsocks-rust version: ${SS_RUST_VER}"
 SS_TAR="shadowsocks-${SS_RUST_VER}.aarch64-unknown-linux-musl.tar.xz"
 SS_BASE="https://github.com/shadowsocks/shadowsocks-rust/releases/download/${SS_RUST_VER}"
 mkdir -p /tmp/ss-rust files/usr/bin
